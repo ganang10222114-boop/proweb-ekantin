@@ -1,0 +1,66 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/php/Dockerfile
+    container_name: proweb-app
+    working_dir: /var/www/html
+    volumes:
+      - ./:/var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    networks:
+      - proweb
+
+  nginx:
+    image: nginx:alpine
+    container_name: proweb-nginx
+    ports:
+      - "8082:80"
+    volumes:
+      - ./:/var/www/html:ro
+      - ./docker/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      - app
+    networks:
+      - proweb
+
+  db:
+    image: mysql:8.0
+    container_name: proweb-db
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: proweb
+      MYSQL_USER: proweb_user
+      MYSQL_PASSWORD: proweb_local
+      MYSQL_ROOT_PASSWORD: proweb_root_local
+    ports:
+      - "3308:3306"
+    volumes:
+      - proweb_db:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-pproweb_root_local"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks:
+      - proweb
+
+  redis:
+    image: redis:7-alpine
+    container_name: proweb-redis
+    restart: unless-stopped
+    ports:
+      - "6380:6379"
+    networks:
+      - proweb
+
+networks:
+  proweb:
+    driver: bridge
+
+volumes:
+  proweb_db:
